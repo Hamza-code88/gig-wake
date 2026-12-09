@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -42,16 +43,19 @@ import com.hamzacode.gigwake.data.GigWakeSettings
 import com.hamzacode.gigwake.data.SettingsRepository
 import com.hamzacode.gigwake.permissions.PermissionHelper
 import com.hamzacode.gigwake.ui.screens.AppsAndFilterScreen
+import com.hamzacode.gigwake.ui.screens.HistoryScreen
 import com.hamzacode.gigwake.ui.screens.HomeScreen
 import com.hamzacode.gigwake.ui.screens.PermissionsScreen
+import com.hamzacode.gigwake.ui.screens.SimulateNotificationDialog
 import com.hamzacode.gigwake.ui.theme.GigWakeColors
 import com.hamzacode.gigwake.ui.theme.GigWakeTheme
 import kotlinx.coroutines.launch
 
-private enum class Phase2Tab(val title: String, val navLabel: String, val icon: ImageVector) {
+private enum class AppTab(val title: String, val navLabel: String, val icon: ImageVector) {
     TONIGHT("GigWake", "Tonight", Icons.Rounded.Home),
     SETUP("Setup Steps", "Setup", Icons.Rounded.CheckCircle),
-    APPS("Apps & Words", "Apps", Icons.Rounded.Apps)
+    APPS("Apps & Words", "Apps", Icons.Rounded.Apps),
+    HISTORY("History", "History", Icons.Rounded.History)
 }
 
 class MainActivity : ComponentActivity() {
@@ -82,12 +86,21 @@ private fun GigWakeAppRoot() {
     val scope = rememberCoroutineScope()
     val repository = remember { SettingsRepository(context.applicationContext) }
     val settings by repository.settingsFlow.collectAsStateWithLifecycle(initialValue = GigWakeSettings())
+    val history by repository.historyFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    var currentTab by remember { mutableStateOf(Phase2Tab.TONIGHT) }
+    var currentTab by remember { mutableStateOf(AppTab.TONIGHT) }
     var permissions by remember { mutableStateOf(PermissionHelper.getAllStatuses(context)) }
+    var showSimulateDialog by remember { mutableStateOf(false) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         permissions = PermissionHelper.getAllStatuses(context)
+    }
+
+    if (showSimulateDialog) {
+        SimulateNotificationDialog(
+            settings = settings,
+            onDismiss = { showSimulateDialog = false }
+        )
     }
 
     Scaffold(
@@ -105,7 +118,7 @@ private fun GigWakeAppRoot() {
                         )
                     },
                     actions = {
-                        if (currentTab == Phase2Tab.TONIGHT) {
+                        if (currentTab == AppTab.TONIGHT) {
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (settings.isArmed) {
@@ -140,7 +153,7 @@ private fun GigWakeAppRoot() {
                 containerColor = GigWakeColors.CardSurface.copy(alpha = 0.96f),
                 tonalElevation = 0.dp
             ) {
-                Phase2Tab.entries.forEach { tab ->
+                AppTab.entries.forEach { tab ->
                     NavigationBarItem(
                         selected = currentTab == tab,
                         onClick = { currentTab = tab },
@@ -163,19 +176,20 @@ private fun GigWakeAppRoot() {
         }
     ) { innerPadding ->
         when (currentTab) {
-            Phase2Tab.TONIGHT -> HomeScreen(
+            AppTab.TONIGHT -> HomeScreen(
                 settings = settings,
                 permissions = permissions,
-                onOpenPermissions = { currentTab = Phase2Tab.SETUP },
-                onOpenApps = { currentTab = Phase2Tab.APPS },
+                onOpenPermissions = { currentTab = AppTab.SETUP },
+                onOpenApps = { currentTab = AppTab.APPS },
+                onSimulateClick = { showSimulateDialog = true },
                 modifier = Modifier.padding(innerPadding)
             )
-            Phase2Tab.SETUP -> PermissionsScreen(
+            AppTab.SETUP -> PermissionsScreen(
                 permissions = permissions,
                 onRefreshPermissions = { permissions = PermissionHelper.getAllStatuses(context) },
                 modifier = Modifier.padding(innerPadding)
             )
-            Phase2Tab.APPS -> AppsAndFilterScreen(
+            AppTab.APPS -> AppsAndFilterScreen(
                 settings = settings,
                 onTogglePackage = { pkg ->
                     scope.launch { repository.toggleWatchedPackage(pkg) }
@@ -185,6 +199,13 @@ private fun GigWakeAppRoot() {
                 },
                 onUpdateIgnoreKeywords = { list ->
                     scope.launch { repository.setIgnoreKeywords(list) }
+                },
+                modifier = Modifier.padding(innerPadding)
+            )
+            AppTab.HISTORY -> HistoryScreen(
+                entries = history,
+                onClearHistory = {
+                    scope.launch { repository.clearHistory() }
                 },
                 modifier = Modifier.padding(innerPadding)
             )
