@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.hamzacode.gigwake.alarm.AlarmLauncher
 import com.hamzacode.gigwake.data.GigWakeSettings
 import com.hamzacode.gigwake.data.SettingsRepository
 import com.hamzacode.gigwake.permissions.PermissionHelper
@@ -181,6 +182,9 @@ private fun GigWakeAppRoot() {
                 permissions = permissions,
                 onOpenPermissions = { currentTab = AppTab.SETUP },
                 onOpenApps = { currentTab = AppTab.APPS },
+                onTestAlarmClick = {
+                    AlarmLauncher.triggerTestAlarm(context, settings.watchedPackages)
+                },
                 onSimulateClick = { showSimulateDialog = true },
                 modifier = Modifier.padding(innerPadding)
             )

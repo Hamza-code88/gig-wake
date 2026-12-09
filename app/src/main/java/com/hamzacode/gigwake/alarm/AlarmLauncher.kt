@@ -1,18 +1,11 @@
 package com.hamzacode.gigwake.alarm
 
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Build
-import androidx.core.app.NotificationCompat
-import com.hamzacode.gigwake.MainActivity
-import com.hamzacode.gigwake.R
+import androidx.core.content.ContextCompat
+import com.hamzacode.gigwake.data.InstalledAppsLoader
 
 object AlarmLauncher {
-
-    private const val ALERT_CHANNEL_ID = "gigwake_matched_alert"
 
     fun triggerAlarm(
         context: Context,
@@ -20,44 +13,45 @@ object AlarmLauncher {
         sourcePackage: String,
         appName: String,
         title: String,
-        text: String
+        text: String,
+        isTest: Boolean = false
     ) {
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        ensureChannel(nm)
-
-        val openIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        val intent = Intent(context, AlarmForegroundService::class.java).apply {
+            action = AlarmForegroundService.ACTION_START_ALARM
+            putExtra(AlarmForegroundService.EXTRA_HISTORY_ID, historyEntryId)
+            putExtra(AlarmForegroundService.EXTRA_SOURCE_PACKAGE, sourcePackage)
+            putExtra(AlarmForegroundService.EXTRA_APP_NAME, appName)
+            putExtra(AlarmForegroundService.EXTRA_TITLE, title)
+            putExtra(AlarmForegroundService.EXTRA_TEXT, text)
+            putExtra(AlarmForegroundService.EXTRA_IS_TEST, isTest)
         }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            historyEntryId.hashCode(),
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val notification = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Client alert on $appName")
-            .setContentText(title.ifBlank { text }.ifBlank { "New client message" })
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
-            .build()
-
-        nm.notify(historyEntryId.hashCode(), notification)
+        ContextCompat.startForegroundService(context, intent)
     }
 
-    private fun ensureChannel(nm: NotificationManager) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(ALERT_CHANNEL_ID) == null) {
-            val channel = NotificationChannel(
-                ALERT_CHANNEL_ID,
-                "Matched Client Alerts",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Alerts triggered when a watched app receives a matching client message."
-            }
-            nm.createNotificationChannel(channel)
+    fun triggerTestAlarm(context: Context, watchedPackages: Set<String>) {
+        val samplePackage = watchedPackages.firstOrNull().orEmpty()
+        val sampleAppName = if (samplePackage.isNotEmpty()) {
+            InstalledAppsLoader.getAppLabel(context, samplePackage)
+        } else {
+            "Fiverr"
         }
+
+        triggerAlarm(
+            context = context,
+            historyEntryId = "",
+            sourcePackage = samplePackage,
+            appName = sampleAppName,
+            title = "New client message",
+            text = "Hi, are you available to start this order right now?",
+            isTest = true
+        )
+    }
+
+    fun stopAlarm(context: Context, openSourceApp: Boolean) {
+        val intent = Intent(context, AlarmForegroundService::class.java).apply {
+            action = AlarmForegroundService.ACTION_STOP_ALARM
+            putExtra(AlarmForegroundService.EXTRA_OPEN_SOURCE_APP, openSourceApp)
+        }
+        context.startService(intent)
     }
 }
