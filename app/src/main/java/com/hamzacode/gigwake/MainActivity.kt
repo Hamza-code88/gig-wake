@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,16 +49,19 @@ import com.hamzacode.gigwake.ui.screens.AppsAndFilterScreen
 import com.hamzacode.gigwake.ui.screens.HistoryScreen
 import com.hamzacode.gigwake.ui.screens.HomeScreen
 import com.hamzacode.gigwake.ui.screens.PermissionsScreen
+import com.hamzacode.gigwake.ui.screens.SettingsScreen
 import com.hamzacode.gigwake.ui.screens.SimulateNotificationDialog
 import com.hamzacode.gigwake.ui.theme.GigWakeColors
 import com.hamzacode.gigwake.ui.theme.GigWakeTheme
+import com.hamzacode.gigwake.worker.NightlyCheckScheduler
 import kotlinx.coroutines.launch
 
 private enum class AppTab(val title: String, val navLabel: String, val icon: ImageVector) {
     TONIGHT("GigWake", "Tonight", Icons.Rounded.Home),
     SETUP("Setup Steps", "Setup", Icons.Rounded.CheckCircle),
     APPS("Apps & Words", "Apps", Icons.Rounded.Apps),
-    HISTORY("History", "History", Icons.Rounded.History)
+    HISTORY("History", "History", Icons.Rounded.History),
+    SETTINGS("Settings", "Settings", Icons.Rounded.Settings)
 }
 
 class MainActivity : ComponentActivity() {
@@ -95,6 +100,10 @@ private fun GigWakeAppRoot() {
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         permissions = PermissionHelper.getAllStatuses(context)
+    }
+
+    LaunchedEffect(settings.scheduleStartMinutes) {
+        NightlyCheckScheduler.scheduleNext(context, settings.scheduleStartMinutes)
     }
 
     if (showSimulateDialog) {
@@ -211,6 +220,35 @@ private fun GigWakeAppRoot() {
                 onClearHistory = {
                     scope.launch { repository.clearHistory() }
                 },
+                modifier = Modifier.padding(innerPadding)
+            )
+            AppTab.SETTINGS -> SettingsScreen(
+                settings = settings,
+                onAlwaysArmedChange = { always ->
+                    scope.launch { repository.setAlwaysArmed(always) }
+                },
+                onScheduleChange = { start, end ->
+                    scope.launch {
+                        repository.setSchedule(start, end)
+                        NightlyCheckScheduler.scheduleNext(context, start)
+                    }
+                },
+                onAlarmSoundChange = { uri ->
+                    scope.launch { repository.setAlarmSoundUri(uri) }
+                },
+                onTtsChange = { enabled ->
+                    scope.launch { repository.setTtsEnabled(enabled) }
+                },
+                onReadTextChange = { enabled ->
+                    scope.launch { repository.setReadNotificationText(enabled) }
+                },
+                onFlashlightChange = { enabled ->
+                    scope.launch { repository.setFlashlightEnabled(enabled) }
+                },
+                onHoldSecondsChange = { seconds ->
+                    scope.launch { repository.setHoldToStopSeconds(seconds) }
+                },
+                onEditKeywordsClick = { currentTab = AppTab.APPS },
                 modifier = Modifier.padding(innerPadding)
             )
         }
