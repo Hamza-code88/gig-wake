@@ -40,7 +40,6 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"
-            android:showOnLockScreen="true"
             android:showWhenLocked="true"
             android:theme="@style/Theme.GigWake"
             android:turnScreenOn="true" />
