@@ -1,6 +1,5 @@
 package com.hamzacode.gigwake.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -28,16 +27,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,26 +47,26 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hamzacode.gigwake.data.GigWakeSettings
+import com.hamzacode.gigwake.data.PermissionStatus
+import com.hamzacode.gigwake.ui.TimeFormatters
 import com.hamzacode.gigwake.ui.theme.GigWakeColors
 
-private data class SetupChecklistRow(
-    val label: String,
-    val statusText: String,
-    val isReady: Boolean
-)
-
 @Composable
-fun HomeScreen(modifier: Modifier = Modifier) {
-    var selectedFeedback by remember { mutableStateOf<String?>(null) }
-
-    val checklist = remember {
-        listOf(
-            SetupChecklistRow("Read app notifications", "Setup next", false),
-            SetupChecklistRow("Show GigWake alerts", "Setup next", false),
-            SetupChecklistRow("Wake your lock screen", "Setup next", false),
-            SetupChecklistRow("Run all night", "Setup next", false)
-        )
+fun HomeScreen(
+    settings: GigWakeSettings,
+    permissions: List<PermissionStatus>,
+    onOpenPermissions: () -> Unit,
+    onOpenApps: () -> Unit,
+    onTestAlarmClick: (() -> Unit)? = null,
+    onSimulateClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val missingRequired = remember(permissions) {
+        permissions.filter { it.isRequired && !it.isGranted }
     }
+    val watchedCount = settings.watchedPackages.size
+    val isProtected = settings.isArmed && missingRequired.isEmpty() && watchedCount > 0
 
     LazyColumn(
         modifier = modifier
@@ -76,7 +76,14 @@ fun HomeScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            HeroStatusCard()
+            HeroStatusCard(
+                settings = settings,
+                missingRequired = missingRequired,
+                watchedCount = watchedCount,
+                isProtected = isProtected,
+                onFixPermissions = onOpenPermissions,
+                onOpenApps = onOpenApps
+            )
         }
 
         item {
@@ -84,51 +91,74 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                ActionTile(
-                    modifier = Modifier.weight(1f),
-                    icon = Icons.Rounded.NotificationsActive,
-                    iconTint = GigWakeColors.Red,
-                    iconBackground = GigWakeColors.Red.copy(alpha = 0.12f),
-                    title = "Test Alarm",
-                    subtitle = "Hear loud ring",
-                    onClick = {
-                        selectedFeedback = "Your app build works. Full loud alarm comes in Phase 4."
-                    }
-                )
+                if (onTestAlarmClick != null) {
+                    ActionTile(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Rounded.NotificationsActive,
+                        iconTint = GigWakeColors.Red,
+                        iconBackground = GigWakeColors.Red.copy(alpha = 0.12f),
+                        title = "Test Alarm",
+                        subtitle = "Hear loud ring",
+                        onClick = onTestAlarmClick
+                    )
+                }
                 ActionTile(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Rounded.Apps,
                     iconTint = GigWakeColors.Blue,
                     iconBackground = GigWakeColors.Blue.copy(alpha = 0.12f),
                     title = "Watched Apps",
-                    subtitle = "Pick work apps",
-                    onClick = {
-                        selectedFeedback = "App picker for Fiverr, Upwork, and Gmail comes in Phase 2."
-                    }
+                    subtitle = "$watchedCount selected",
+                    onClick = onOpenApps
                 )
             }
         }
 
-        item {
-            AnimatedVisibility(visible = selectedFeedback != null) {
+        if (onSimulateClick != null) {
+            item {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = GigWakeColors.Blue.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, GigWakeColors.Blue.copy(alpha = 0.25f)),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(18.dp),
+                    color = GigWakeColors.CardSurface,
+                    border = BorderStroke(1.dp, GigWakeColors.HairlineBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .clickable(onClick = onSimulateClick)
                 ) {
-                    Text(
-                        text = selectedFeedback.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = GigWakeColors.TextPrimary,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Test Word Filter",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = GigWakeColors.TextPrimary
+                            )
+                            Text(
+                                text = "Check client message vs promo alert",
+                                fontSize = 12.sp,
+                                color = GigWakeColors.TextSecondary
+                            )
+                        }
+                        Text(
+                            text = "Try now",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = GigWakeColors.Blue
+                        )
+                    }
                 }
             }
         }
 
         item {
-            ChecklistSection(rows = checklist)
+            ChecklistSection(
+                permissions = permissions,
+                onEditClick = onOpenPermissions
+            )
         }
 
         item {
@@ -144,11 +174,67 @@ fun HomeScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun HeroStatusCard() {
+private fun HeroStatusCard(
+    settings: GigWakeSettings,
+    missingRequired: List<PermissionStatus>,
+    watchedCount: Int,
+    isProtected: Boolean,
+    onFixPermissions: () -> Unit,
+    onOpenApps: () -> Unit
+) {
+    val scheduleText = if (settings.alwaysArmed) {
+        "All day and night"
+    } else {
+        "${TimeFormatters.formatMinutesOfDay(settings.scheduleStartMinutes)} to ${
+            TimeFormatters.formatMinutesOfDay(settings.scheduleEndMinutes)
+        }"
+    }
+
+    val statusBadge = when {
+        !settings.isArmed -> "Paused"
+        isProtected -> "Armed"
+        else -> "Not ready"
+    }
+
+    val headline = when {
+        !settings.isArmed -> "GigWake is paused"
+        missingRequired.isNotEmpty() -> "Tonight you are NOT protected"
+        watchedCount == 0 -> "Pick an app to watch"
+        else -> "Ready for tonight"
+    }
+
+    val body = when {
+        !settings.isArmed -> "Tap On in the top corner when you want night alarms again."
+        missingRequired.isNotEmpty() -> {
+            val firstMissing = missingRequired.first().title
+            "Missing: $firstMissing. Fix all red items below so the alarm can wake you."
+        }
+        watchedCount == 0 -> "Open Apps and select Fiverr, Upwork, Gmail, or another work app."
+        else -> "You will hear a loud alarm for matching messages from $watchedCount app${if (watchedCount == 1) "" else "s"}."
+    }
+
+    val borderColor = when {
+        !settings.isArmed -> GigWakeColors.HairlineBorder
+        isProtected -> GigWakeColors.Green.copy(alpha = 0.4f)
+        else -> GigWakeColors.Red.copy(alpha = 0.45f)
+    }
+
+    val dotColor = when {
+        !settings.isArmed -> GigWakeColors.TextMuted
+        isProtected -> GigWakeColors.Green
+        else -> GigWakeColors.Red
+    }
+
+    val badgeTextColor = when {
+        !settings.isArmed -> GigWakeColors.TextSecondary
+        isProtected -> GigWakeColors.GreenText
+        else -> GigWakeColors.RedText
+    }
+
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = GigWakeColors.CardSurface,
-        border = BorderStroke(1.dp, GigWakeColors.Green.copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, borderColor),
         shadowElevation = 1.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -169,12 +255,12 @@ private fun HeroStatusCard() {
                         modifier = Modifier
                             .size(8.dp)
                             .clip(CircleShape)
-                            .background(GigWakeColors.Green)
+                            .background(dotColor)
                     )
                     Text(
-                        text = "Build ready",
+                        text = statusBadge,
                         style = MaterialTheme.typography.labelMedium,
-                        color = GigWakeColors.GreenText
+                        color = badgeTextColor
                     )
                 }
 
@@ -194,7 +280,7 @@ private fun HeroStatusCard() {
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
-                            text = "11:00 PM to 7:00 AM",
+                            text = scheduleText,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = GigWakeColors.TextSecondary
@@ -204,14 +290,51 @@ private fun HeroStatusCard() {
             }
 
             Text(
-                text = "GigWake is installed",
-                style = MaterialTheme.typography.titleMedium
+                text = headline,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (missingRequired.isNotEmpty() && settings.isArmed) GigWakeColors.RedText else GigWakeColors.TextPrimary
             )
 
             Text(
-                text = "Your phone build pipeline works. Next, we will add permission setup and the app picker for Fiverr, Upwork, and Gmail.",
+                text = body,
                 style = MaterialTheme.typography.bodyMedium
             )
+
+            if (settings.isArmed && missingRequired.isNotEmpty()) {
+                Button(
+                    onClick = onFixPermissions,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GigWakeColors.Red,
+                        contentColor = Color.White
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Fix ${missingRequired.size} missing step${if (missingRequired.size == 1) "" else "s"}",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            } else if (settings.isArmed && watchedCount == 0) {
+                Button(
+                    onClick = onOpenApps,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GigWakeColors.Blue,
+                        contentColor = Color.White
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "Pick apps to watch",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
     }
 }
@@ -290,14 +413,36 @@ private fun ActionTile(
 }
 
 @Composable
-private fun ChecklistSection(rows: List<SetupChecklistRow>) {
+private fun ChecklistSection(
+    permissions: List<PermissionStatus>,
+    onEditClick: () -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = "Phone Setup",
-            style = MaterialTheme.typography.labelMedium,
-            color = GigWakeColors.TextSecondary,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Phone Setup",
+                style = MaterialTheme.typography.labelMedium,
+                color = GigWakeColors.TextSecondary
+            )
+            TextButton(
+                onClick = onEditClick,
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+            ) {
+                Text(
+                    text = "Open Setup",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = GigWakeColors.Blue
+                )
+            }
+        }
+
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = GigWakeColors.CardSurface,
@@ -306,29 +451,42 @@ private fun ChecklistSection(rows: List<SetupChecklistRow>) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Column {
-                rows.forEachIndexed { index, row ->
+                permissions.forEachIndexed { index, item ->
+                    val statusLabel = when {
+                        item.isGranted -> "Ready"
+                        item.isRequired -> "Fix"
+                        else -> "Optional"
+                    }
+                    val statusColor = when {
+                        item.isGranted -> GigWakeColors.GreenText
+                        item.isRequired -> GigWakeColors.RedText
+                        else -> GigWakeColors.TextMuted
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clickable(onClick = onEditClick)
                             .padding(horizontal = 16.dp, vertical = 13.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = row.label,
+                            text = item.title,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
-                            color = GigWakeColors.TextPrimary
+                            color = GigWakeColors.TextPrimary,
+                            modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = row.statusText,
+                            text = statusLabel,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (row.isReady) GigWakeColors.GreenText else GigWakeColors.Blue
+                            color = statusColor
                         )
                     }
-                    if (index < rows.lastIndex) {
+                    if (index < permissions.lastIndex) {
                         HorizontalDivider(
                             color = GigWakeColors.HairlineBorder,
                             modifier = Modifier.padding(horizontal = 16.dp)
