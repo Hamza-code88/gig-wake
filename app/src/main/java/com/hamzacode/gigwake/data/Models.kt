@@ -55,7 +55,9 @@ data class GigWakeSettings(
     val ttsEnabled: Boolean = true,
     val readNotificationText: Boolean = false,
     val flashlightEnabled: Boolean = true,
-    val holdToStopSeconds: Int = 3
+    val holdToStopSeconds: Int = 3,
+    val isLifetimeUnlocked: Boolean = false,
+    val localTrialAlarmsUsed: Int = 0
 )
 
 data class InstalledAppInfo(

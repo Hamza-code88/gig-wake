@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.hamzacode.gigwake.billing.RemoteBillingState
 import com.hamzacode.gigwake.data.GigWakeSettings
 import com.hamzacode.gigwake.data.PermissionStatus
 import com.hamzacode.gigwake.ui.TimeFormatters
@@ -56,6 +57,8 @@ import com.hamzacode.gigwake.ui.theme.GigWakeColors
 fun HomeScreen(
     settings: GigWakeSettings,
     permissions: List<PermissionStatus>,
+    billingState: RemoteBillingState? = null,
+    onOpenPaywall: (() -> Unit)? = null,
     onOpenPermissions: () -> Unit,
     onOpenApps: () -> Unit,
     onTestAlarmClick: (() -> Unit)? = null,

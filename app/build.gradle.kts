@@ -15,6 +15,11 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
+        val supabaseUrl = System.getenv("SUPABASE_URL") ?: "https://xszytmnggogcjjdxlzjp.supabase.co"
+        val supabaseAnonKey = System.getenv("SUPABASE_ANON_KEY") ?: "sb_publishable_erAmGIp0Mjc-v3HxWmUBhA_tootwj71"
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
+
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -41,6 +46,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {

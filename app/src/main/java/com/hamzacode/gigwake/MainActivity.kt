@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,15 +44,22 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.hamzacode.gigwake.alarm.AlarmLauncher
+import com.hamzacode.gigwake.billing.AccessStatus
+import com.hamzacode.gigwake.billing.DeviceIdHelper
+import com.hamzacode.gigwake.billing.RemoteBillingState
+import com.hamzacode.gigwake.billing.SupabaseBillingClient
 import com.hamzacode.gigwake.data.GigWakeSettings
 import com.hamzacode.gigwake.data.SettingsRepository
 import com.hamzacode.gigwake.permissions.PermissionHelper
 import com.hamzacode.gigwake.ui.screens.AppsAndFilterScreen
 import com.hamzacode.gigwake.ui.screens.HistoryScreen
 import com.hamzacode.gigwake.ui.screens.HomeScreen
+import com.hamzacode.gigwake.ui.screens.OnboardingScreens
+import com.hamzacode.gigwake.ui.screens.PaywallScreen
 import com.hamzacode.gigwake.ui.screens.PermissionsScreen
 import com.hamzacode.gigwake.ui.screens.SettingsScreen
 import com.hamzacode.gigwake.ui.screens.SimulateNotificationDialog
+import com.hamzacode.gigwake.ui.screens.SplashScreen
 import com.hamzacode.gigwake.ui.theme.GigWakeColors
 import com.hamzacode.gigwake.ui.theme.GigWakeTheme
 import com.hamzacode.gigwake.worker.NightlyCheckScheduler
@@ -79,7 +88,18 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             GigWakeTheme {
-                GigWakeAppRoot()
+                var showSplash by remember { mutableStateOf(true) }
+                Crossfade(
+                    targetState = showSplash,
+                    animationSpec = tween(durationMillis = 300),
+                    label = "splashTransition"
+                ) { splash ->
+                    if (splash) {
+                        SplashScreen(onFinished = { showSplash = false })
+                    } else {
+                        GigWakeAppRoot()
+                    }
+                }
             }
         }
     }
@@ -97,13 +117,86 @@ private fun GigWakeAppRoot() {
     var currentTab by remember { mutableStateOf(AppTab.TONIGHT) }
     var permissions by remember { mutableStateOf(PermissionHelper.getAllStatuses(context)) }
     var showSimulateDialog by remember { mutableStateOf(false) }
+    var finishedOnboardingIntro by remember { mutableStateOf(false) }
+
+    val deviceCode = remember { DeviceIdHelper.getDeviceCode(context.applicationContext) }
+    var billingState by remember { mutableStateOf(RemoteBillingState(deviceCode = deviceCode)) }
+
+    fun syncBilling() {
+        scope.launch {
+            SupabaseBillingClient.fetchOrRegisterDevice(deviceCode).onSuccess { fresh ->
+                billingState = fresh
+                if (fresh.status == AccessStatus.APPROVED && !settings.isLifetimeUnlocked) {
+                    repository.setLifetimeUnlocked(true)
+                }
+            }
+        }
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         permissions = PermissionHelper.getAllStatuses(context)
+        syncBilling()
+    }
+
+    LaunchedEffect(Unit) {
+        syncBilling()
     }
 
     LaunchedEffect(settings.scheduleStartMinutes) {
         NightlyCheckScheduler.scheduleNext(context, settings.scheduleStartMinutes)
+    }
+
+    val isLocked = !settings.isLifetimeUnlocked && billingState.paywallEnabled
+
+    if (isLocked) {
+        if (billingState.status == AccessStatus.TRIAL && !finishedOnboardingIntro) {
+            OnboardingScreens(
+                priceLabel = billingState.priceLabel,
+                onContinueToPaywall = { finishedOnboardingIntro = true }
+            )
+            return
+        }
+
+        Scaffold(
+            containerColor = GigWakeColors.GroupedBackground,
+            topBar = {
+                Surface(color = GigWakeColors.GroupedBackground.copy(alpha = 0.94f)) {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                text = when (billingState.status) {
+                                    AccessStatus.REJECTED -> "Payment Declined"
+                                    else -> "Unlock Lifetime"
+                                },
+                                style = MaterialTheme.typography.headlineMedium
+                            )
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = Color.Transparent,
+                            titleContentColor = GigWakeColors.TextPrimary
+                        )
+                    )
+                }
+            }
+        ) { paywallPadding ->
+            PaywallScreen(
+                billingState = billingState,
+                canDismiss = false,
+                onStateUpdated = { updated -> billingState = updated },
+                onApproved = {
+                    scope.launch { repository.setLifetimeUnlocked(true) }
+                    currentTab = AppTab.TONIGHT
+                    android.widget.Toast.makeText(
+                        context,
+                        "Lifetime access unlocked!",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                },
+                onDismiss = {},
+                modifier = Modifier.padding(paywallPadding)
+            )
+        }
+        return
     }
 
     if (showSimulateDialog) {
@@ -189,6 +282,7 @@ private fun GigWakeAppRoot() {
             AppTab.TONIGHT -> HomeScreen(
                 settings = settings,
                 permissions = permissions,
+                billingState = billingState,
                 onOpenPermissions = { currentTab = AppTab.SETUP },
                 onOpenApps = { currentTab = AppTab.APPS },
                 onTestAlarmClick = {

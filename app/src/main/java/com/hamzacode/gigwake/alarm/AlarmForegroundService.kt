@@ -23,6 +23,8 @@ import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
 import androidx.core.app.NotificationCompat
 import com.hamzacode.gigwake.R
+import com.hamzacode.gigwake.billing.DeviceIdHelper
+import com.hamzacode.gigwake.billing.SupabaseBillingClient
 import com.hamzacode.gigwake.data.GigWakeSettings
 import com.hamzacode.gigwake.data.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
@@ -152,6 +154,13 @@ class AlarmForegroundService : Service() {
 
         serviceScope.launch {
             val settings = repository.getCurrentSettings()
+            if (!settings.isLifetimeUnlocked) {
+                repository.incrementLocalTrialAlarmsUsed()
+                launch(Dispatchers.IO) {
+                    val code = DeviceIdHelper.getDeviceCode(applicationContext)
+                    SupabaseBillingClient.consumeTrialAlarm(code)
+                }
+            }
 
             AlarmStateHolder.set(
                 ActiveAlarmState(

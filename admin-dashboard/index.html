@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GigWake Admin Dashboard (Local Only)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-[#F2F2F7] text-[#1C1C1E] antialiased min-h-screen p-4 sm:p-8">
+  <div class="max-w-5xl mx-auto space-y-6">
+
+    <div class="bg-white rounded-2xl p-5 border border-black/10 shadow-sm flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h1 class="text-xl font-bold">GigWake Admin Dashboard</h1>
+        <p class="text-xs text-[#636366]">Keep this file private on your laptop. Uses your Supabase service_role key locally.</p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="loadAll()" class="px-4 py-2 rounded-xl bg-[#007AFF] text-white text-xs font-semibold">Refresh</button>
+      </div>
+    </div>
+
+    <!-- Connection Card -->
+    <div class="bg-white rounded-2xl p-5 border border-black/10 shadow-sm space-y-3">
+      <div class="text-sm font-bold">Supabase Connection</div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="font-semibold text-[#636366]">Project URL</label>
+          <input id="sb-url" type="text" value="https://xszytmnggogcjjdxlzjp.supabase.co" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#F2F2F7] border border-black/10 font-mono" />
+        </div>
+        <div>
+          <label class="font-semibold text-[#636366]">Service Role Key (Saved in browser localStorage only)</label>
+          <input id="sb-key" type="password" placeholder="Paste your service_role / sb_secret key" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#F2F2F7] border border-black/10 font-mono" />
+        </div>
+      </div>
+      <button onclick="saveCredentials()" class="px-4 py-2 rounded-xl bg-[#1C1C1E] text-white text-xs font-semibold">Save &amp; Connect</button>
+      <span id="conn-msg" class="text-xs text-[#636366] ml-2"></span>
+    </div>
+
+    <!-- Live App Config Editor -->
+    <div class="bg-white rounded-2xl p-5 border border-black/10 shadow-sm space-y-4">
+      <div class="flex items-center justify-between">
+        <div class="text-sm font-bold">Live App Settings (Price &amp; Accounts)</div>
+        <label class="flex items-center gap-2 text-xs font-semibold">
+          <input id="cfg-paywall" type="checkbox" checked class="accent-[#34C759]" />
+          Paywall Enabled
+        </label>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 text-xs">
+        <div>
+          <label class="text-[#636366] font-semibold">Price Label</label>
+          <input id="cfg-price" type="text" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#F2F2F7] border border-black/10" />
+        </div>
+        <div>
+          <label class="text-[#636366] font-semibold">Trial Alarms</label>
+          <input id="cfg-trial" type="number" min="0" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#F2F2F7] border border-black/10" />
+        </div>
+        <div>
+          <label class="text-[#636366] font-semibold">Easypaisa</label>
+          <input id="cfg-ep" type="text" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#F2F2F7] border border-black/10 font-mono" />
+        </div>
+        <div>
+          <label class="text-[#636366] font-semibold">JazzCash</label>
+          <input id="cfg-jc" type="text" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#F2F2F7] border border-black/10 font-mono" />
+        </div>
+        <div>
+          <label class="text-[#636366] font-semibold">Account Title</label>
+          <input id="cfg-title" type="text" class="mt-1 w-full px-3 py-2 rounded-xl bg-[#F2F2F7] border border-black/10" />
+        </div>
+      </div>
+      <button onclick="saveConfig()" class="px-4 py-2 rounded-xl bg-[#34C759] text-white text-xs font-bold">Save Live Settings</button>
+    </div>
+
+    <!-- Payment Proofs & Devices -->
+    <div class="bg-white rounded-2xl p-5 border border-black/10 shadow-sm space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="text-sm font-bold">Payment Requests &amp; Devices</div>
+        <select id="filter-status" onchange="loadDevices()" class="px-3 py-1.5 rounded-xl bg-[#F2F2F7] border border-black/10 text-xs font-semibold">
+          <option value="pending">Pending Only</option>
+          <option value="all">All Devices</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+          <option value="trial">Trial</option>
+        </select>
+      </div>
+      <div id="devices-list" class="space-y-3 text-xs"></div>
+    </div>
+
+  </div>
+
+  <script>
+    function getCreds() {
+      return {
+        url: document.getElementById('sb-url').value.trim().replace(/\/$/, ''),
+        key: document.getElementById('sb-key').value.trim()
+      };
+    }
+
+    function saveCredentials() {
+      const { url, key } = getCreds();
+      localStorage.setItem('gw_sb_url', url);
+      localStorage.setItem('gw_sb_key', key);
+      loadAll();
+    }
+
+    async function sbFetch(path, options = {}) {
+      const { url, key } = getCreds();
+      if (!url || !key) throw new Error('Enter Supabase URL and service_role key first.');
+      const res = await fetch(`${url}${path}`, {
+        ...options,
+        headers: {
+          'apikey': key,
+          'Authorization': `Bearer ${key}`,
+          'Content-Type': 'application/json',
+          ...(options.headers || {})
+        }
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(text || res.statusText);
+      }
+      const text = await res.text();
+      return text ? JSON.parse(text) : null;
+    }
+
+    async function loadConfig() {
+      const rows = await sbFetch('/rest/v1/app_config?id=eq.1');
+      if (!rows || !rows.length) return;
+      const c = rows[0];
+      document.getElementById('cfg-price').value = c.price_label;
+      document.getElementById('cfg-trial').value = c.trial_alarms_limit;
+      document.getElementById('cfg-ep').value = c.easypaisa_number;
+      document.getElementById('cfg-jc').value = c.jazzcash_number;
+      document.getElementById('cfg-title').value = c.account_title;
+      document.getElementById('cfg-paywall').checked = c.paywall_enabled;
+    }
+
+    async function saveConfig() {
+      try {
+        await sbFetch('/rest/v1/app_config?id=eq.1', {
+          method: 'PATCH',
+          body: JSON.stringify({
+            price_label: document.getElementById('cfg-price').value.trim(),
+            trial_alarms_limit: parseInt(document.getElementById('cfg-trial').value, 10) || 2,
+            easypaisa_number: document.getElementById('cfg-ep').value.trim(),
+            jazzcash_number: document.getElementById('cfg-jc').value.trim(),
+            account_title: document.getElementById('cfg-title').value.trim(),
+            paywall_enabled: document.getElementById('cfg-paywall').checked,
+            updated_at: new Date().toISOString()
+          })
+        });
+        alert('Live settings updated!');
+      } catch (e) {
+        alert('Error: ' + e.message);
+      }
+    }
+
+    async function loadDevices() {
+      const filter = document.getElementById('filter-status').value;
+      const query = filter === 'all' ? '' : `&status=eq.${filter}`;
+      const rows = await sbFetch(`/rest/v1/devices?select=*&order=updated_at.desc${query}`);
+      const container = document.getElementById('devices-list');
+
+      if (!rows || rows.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center text-[#636366] bg-[#F2F2F7] rounded-xl">No devices found for filter "${filter}".</div>`;
+        return;
+      }
+
+      container.innerHTML = rows.map(d => `
+        <div class="p-4 rounded-2xl border border-black/10 bg-[#F2F2F7]/60 flex flex-col md:flex-row gap-4 justify-between items-start">
+          <div class="space-y-1.5 flex-1">
+            <div class="flex items-center gap-2">
+              <span class="font-mono font-bold text-sm">${d.device_code}</span>
+              <span class="px-2.5 py-0.5 rounded-full font-semibold ${
+                d.status === 'approved' ? 'bg-[#34C759]/20 text-[#1B7F37]' :
+                d.status === 'pending' ? 'bg-[#FF9500]/20 text-[#B25000]' :
+                d.status === 'rejected' ? 'bg-[#FF3B30]/20 text-[#D70015]' :
+                'bg-black/10 text-[#636366]'
+              }">${d.status.toUpperCase()}</span>
+            </div>
+            <div class="text-[#636366]">Method: <strong>${d.payment_method || '-'}</strong> · Sender: <strong class="font-mono">${d.sender_number || '-'}</strong> · Trial used: ${d.trial_alarms_used}</div>
+            ${d.reject_reason ? `<div class="text-[#D70015]">Last reject reason: ${d.reject_reason}</div>` : ''}
+            ${d.proof_url ? `
+              <a href="${d.proof_url}" target="_blank" class="inline-block mt-1">
+                <img src="${d.proof_url}" alt="Proof" class="max-h-48 rounded-xl border border-black/10" />
+              </a>
+            ` : ''}
+          </div>
+          <div class="w-full md:w-64 space-y-2">
+            <button onclick="approveDevice('${d.device_code}')" class="w-full py-2.5 rounded-xl bg-[#34C759] text-white font-bold">Approve (1-Click)</button>
+            <input id="reason-${d.device_code}" type="text" placeholder="1-line reject reason" value="No payment received for this screenshot." class="w-full px-3 py-2 rounded-xl bg-white border border-black/10" />
+            <button onclick="rejectDevice('${d.device_code}')" class="w-full py-2 rounded-xl bg-[#FF3B30]/15 text-[#D70015] font-semibold border border-[#FF3B30]/30">Reject with Reason</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function approveDevice(code) {
+      await sbFetch(`/rest/v1/devices?device_code=eq.${encodeURIComponent(code)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: 'approved',
+          reject_reason: null,
+          approved_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        })
+      });
+      await loadDevices();
+    }
+
+    async function rejectDevice(code) {
+      const reason = document.getElementById(`reason-${code}`).value.trim() || 'Payment could not be verified.';
+      await sbFetch(`/rest/v1/devices?device_code=eq.${encodeURIComponent(code)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: 'rejected',
+          reject_reason: reason,
+          updated_at: new Date().toISOString()
+        })
+      });
+      await loadDevices();
+    }
+
+    async function loadAll() {
+      const msg = document.getElementById('conn-msg');
+      try {
+        await loadConfig();
+        await loadDevices();
+        msg.textContent = 'Connected';
+        msg.className = 'text-xs text-[#1B7F37] font-semibold ml-2';
+      } catch (e) {
+        msg.textContent = e.message;
+        msg.className = 'text-xs text-[#D70015] font-semibold ml-2';
+      }
+    }
+
+    const savedUrl = localStorage.getItem('gw_sb_url');
+    const savedKey = localStorage.getItem('gw_sb_key');
+    if (savedUrl) document.getElementById('sb-url').value = savedUrl;
+    if (savedKey) {
+      document.getElementById('sb-key').value = savedKey;
+      loadAll();
+    }
+  </script>
+</body>
+</html>

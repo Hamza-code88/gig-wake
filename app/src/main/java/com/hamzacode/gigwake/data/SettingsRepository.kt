@@ -33,6 +33,8 @@ class SettingsRepository(private val context: Context) {
         val FLASHLIGHT_ENABLED = booleanPreferencesKey("flashlight_enabled")
         val HOLD_TO_STOP_SECONDS = intPreferencesKey("hold_to_stop_seconds")
         val HISTORY_JSON = stringPreferencesKey("history_json")
+        val IS_LIFETIME_UNLOCKED = booleanPreferencesKey("is_lifetime_unlocked")
+        val LOCAL_TRIAL_ALARMS_USED = intPreferencesKey("local_trial_alarms_used")
     }
 
     val settingsFlow: Flow<GigWakeSettings> = context.dataStore.data.map { prefs ->
@@ -48,7 +50,9 @@ class SettingsRepository(private val context: Context) {
             ttsEnabled = prefs[Keys.TTS_ENABLED] ?: true,
             readNotificationText = prefs[Keys.READ_NOTIFICATION_TEXT] ?: false,
             flashlightEnabled = prefs[Keys.FLASHLIGHT_ENABLED] ?: true,
-            holdToStopSeconds = (prefs[Keys.HOLD_TO_STOP_SECONDS] ?: 3).coerceIn(2, 10)
+            holdToStopSeconds = (prefs[Keys.HOLD_TO_STOP_SECONDS] ?: 3).coerceIn(2, 10),
+            isLifetimeUnlocked = prefs[Keys.IS_LIFETIME_UNLOCKED] ?: false,
+            localTrialAlarmsUsed = prefs[Keys.LOCAL_TRIAL_ALARMS_USED] ?: 0
         )
     }
 
@@ -117,6 +121,21 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setHoldToStopSeconds(seconds: Int) {
         context.dataStore.edit { it[Keys.HOLD_TO_STOP_SECONDS] = seconds.coerceIn(2, 10) }
+    }
+
+    suspend fun setLifetimeUnlocked(unlocked: Boolean) {
+        context.dataStore.edit { it[Keys.IS_LIFETIME_UNLOCKED] = unlocked }
+    }
+
+    suspend fun setLocalTrialAlarmsUsed(count: Int) {
+        context.dataStore.edit { it[Keys.LOCAL_TRIAL_ALARMS_USED] = count.coerceAtLeast(0) }
+    }
+
+    suspend fun incrementLocalTrialAlarmsUsed() {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.LOCAL_TRIAL_ALARMS_USED] ?: 0
+            prefs[Keys.LOCAL_TRIAL_ALARMS_USED] = current + 1
+        }
     }
 
     suspend fun appendHistory(entry: HistoryEntry) {
